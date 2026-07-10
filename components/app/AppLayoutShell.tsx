@@ -25,6 +25,7 @@ export function AppLayoutShell({
   logoutPath,
   portalLabel = 'Cổng thông tin',
   notificationBadgeCount = 0,
+  showMobileLogout = false,
 }: {
   children: React.ReactNode
   navItems: NavItem[]
@@ -32,6 +33,7 @@ export function AppLayoutShell({
   logoutPath: string
   portalLabel?: string
   notificationBadgeCount?: number
+  showMobileLogout?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -101,7 +103,7 @@ export function AppLayoutShell({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
 
 
-        <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
+        <main aria-label={meta.title} className="flex-1 overflow-y-auto pb-20 md:pb-0">
           {children}
         </main>
       </div>
@@ -137,6 +139,18 @@ export function AppLayoutShell({
               </Link>
             )
           })}
+          {showMobileLogout ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-semibold text-red-500 transition-all duration-200"
+            >
+              <div className="flex h-7 w-11 items-center justify-center rounded-2xl transition-all duration-200 hover:bg-red-50">
+                <LogOut className="h-4.5 w-4.5" />
+              </div>
+              <span>Đăng xuất</span>
+            </button>
+          ) : null}
         </div>
       </nav>
     </div>

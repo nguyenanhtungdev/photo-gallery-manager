@@ -28,7 +28,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <AuthGuard>
-      <AppLayoutShell navItems={navItems} pageMeta={PAGE_META} logoutPath="/admin/login" portalLabel="Cổng quản trị">
+      <AppLayoutShell
+        navItems={navItems}
+        pageMeta={PAGE_META}
+        logoutPath="/admin/login"
+        portalLabel="Cổng quản trị"
+        showMobileLogout
+      >
         {children}
       </AppLayoutShell>
     </AuthGuard>
