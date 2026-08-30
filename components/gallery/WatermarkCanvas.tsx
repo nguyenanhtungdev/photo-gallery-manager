@@ -134,10 +134,22 @@ export default function WatermarkCanvas({
         const rotatedHeight =
           Math.abs(labelWidth * Math.sin(rotation)) +
           Math.abs(labelHeight * Math.cos(rotation));
+        // textScale is an explicit user choice. On narrow mobile cards, fitting the
+        // scaled text back into the original cell made 300% look almost identical
+        // to 100%. Let larger text use more of the image before fitting it down.
+        const fitExpansion = Math.max(1, watermark.textScale);
+        const fittedMaxWidth = Math.min(
+          Math.max(0.01, imgW - paddingX * 2),
+          Math.max(0.01, maxWidth) * fitExpansion,
+        );
+        const fittedMaxHeight = Math.min(
+          Math.max(0.01, imgH - paddingY * 2),
+          Math.max(0.01, maxHeight) * fitExpansion,
+        );
         const fittedScale = Math.min(
           scale,
-          Math.max(0.01, maxWidth) / Math.max(1, rotatedWidth),
-          Math.max(0.01, maxHeight) / Math.max(1, rotatedHeight),
+          fittedMaxWidth / Math.max(1, rotatedWidth),
+          fittedMaxHeight / Math.max(1, rotatedHeight),
         );
 
         ctx.translate(x, y);

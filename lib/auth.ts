@@ -201,12 +201,34 @@ export async function updateUserSettings(payload: {
   avatarKey?: string | null;
   watermarkSettings?: WatermarkSettings;
 }) {
-  const response = await apiFetch("/auth/settings", {
+  let response = await apiFetch("/auth/settings", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 
-  const data = await readJson(response);
+  let data = await readJson(response);
+
+  // The text-layer editor was shipped after the original watermark API. Keep
+  // basic settings (size, opacity, position, etc.) saveable while an older API
+  // deployment is being rolled forward. A new API accepts the first request;
+  // an old one gets a second request without its unknown textLayers property.
+  if (
+    !response.ok &&
+    payload.watermarkSettings &&
+    isUnsupportedWatermarkTextLayersError(data)
+  ) {
+    const legacyWatermarkSettings = { ...payload.watermarkSettings };
+    delete (legacyWatermarkSettings as Partial<WatermarkSettings>).textLayers;
+    response = await apiFetch("/auth/settings", {
+      method: "PATCH",
+      body: JSON.stringify({
+        ...payload,
+        watermarkSettings: legacyWatermarkSettings,
+      }),
+    });
+    data = await readJson(response);
+  }
+
   if (!response.ok) {
     throw new Error(getErrorMessage(data, "Không thể lưu cấu hình"));
   }
@@ -439,6 +461,21 @@ function getErrorMessage(data: unknown, fallback: string) {
   }
 
   return fallback;
+}
+
+function isUnsupportedWatermarkTextLayersError(data: unknown) {
+  if (typeof data !== "object" || !data || !("message" in data)) {
+    return false;
+  }
+
+  const { message } = data as { message?: string | string[] };
+  const messages = Array.isArray(message) ? message : [message];
+  return messages.some(
+    (item) =>
+      typeof item === "string" &&
+      item.includes("textLayers") &&
+      item.includes("should not exist"),
+  );
 }
 
 function getDeviceId() {

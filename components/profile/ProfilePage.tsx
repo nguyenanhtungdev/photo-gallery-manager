@@ -197,6 +197,7 @@ function WatermarkSettingsModal({
   onClose,
   onConfirm,
   submitting,
+  error,
 }: {
   currentValue: WatermarkSettings
   draftValue: WatermarkSettings
@@ -204,6 +205,7 @@ function WatermarkSettingsModal({
   onClose: () => void
   onConfirm: () => Promise<void>
   submitting: boolean
+  error?: string | null
 }) {
   const [sampleImageFailed, setSampleImageFailed] = useState(false)
   const [previewAspect, setPreviewAspect] = useState<WatermarkPreviewAspect>('landscape')
@@ -860,23 +862,30 @@ function WatermarkSettingsModal({
           </div>
         </div>
 
-        <div className="flex gap-3 border-t border-border bg-white p-4">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="flex-1 rounded-xl border border-border py-3 text-sm font-medium transition-colors hover:bg-secondary/50 disabled:opacity-50"
-          >
-            Hủy
-          </button>
-          <button
-            type="button"
-            onClick={() => void onConfirm()}
-            disabled={submitting || isSameWatermarkSettings(draftWatermark, currentWatermark)}
-            className="flex-1 rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? 'Đang lưu...' : 'Lưu thay đổi'}
-          </button>
+        <div className="space-y-3 border-t border-border bg-white p-4">
+          {error ? (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-600">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="flex-1 rounded-xl border border-border py-3 text-sm font-medium transition-colors hover:bg-secondary/50 disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={() => void onConfirm()}
+              disabled={submitting || isSameWatermarkSettings(draftWatermark, currentWatermark)}
+              className="flex-1 rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {submitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1132,8 +1141,15 @@ export function ProfilePage({
     setSettingsSaved(false)
 
     try {
-      const user = await updateUserSettings({ watermarkSettings: normalizeWatermarkSettings(value) })
+      const requestedValue = normalizeWatermarkSettings(value)
+      const user = await updateUserSettings({ watermarkSettings: requestedValue })
+      if (!user.watermarkSettings) {
+        throw new Error('Máy chủ chưa hỗ trợ lưu cấu hình Watermark. Vui lòng cập nhật backend rồi thử lại.')
+      }
       const savedValue = normalizeWatermarkSettings(user.watermarkSettings)
+      if (!isSameWatermarkSettings(savedValue, requestedValue)) {
+        throw new Error('Máy chủ chưa ghi nhận đầy đủ thay đổi Watermark. Vui lòng thử lại.')
+      }
       setWatermarkSettings(savedValue)
       setDraftWatermarkSettings(savedValue)
       setShowWatermarkSettingsModal(false)
@@ -1473,6 +1489,7 @@ export function ProfilePage({
           onClose={() => setShowWatermarkSettingsModal(false)}
           onConfirm={confirmWatermarkSettings}
           submitting={savingSettings}
+          error={settingsError}
         />
       ) : null}
 
