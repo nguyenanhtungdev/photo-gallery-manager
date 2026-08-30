@@ -82,12 +82,14 @@ export default function WatermarkCanvas({
       });
 
       // ── Vẽ watermark ───────────────────────────────────────────────
-      const fontSize = Math.max(10, Math.min(imgW * 0.035, 26) * watermark.textScale);
+      // Dùng cạnh ngắn để ảnh dọc, ảnh ngang và panorama có cỡ chữ tương đương nhau.
+      const shortEdge = Math.min(imgW, imgH);
+      const fontSize = Math.max(8, Math.min(shortEdge * 0.055, 26)) * watermark.textScale;
       const customRotation = (watermark.rotationDegrees * Math.PI) / 180;
       ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
 
-      const paddingX = Math.max(20, imgW * 0.05);
-      const paddingY = Math.max(20, imgH * 0.08);
+      const paddingX = Math.max(8, Math.min(imgW * 0.05, shortEdge * 0.08));
+      const paddingY = Math.max(8, Math.min(imgH * 0.08, shortEdge * 0.08));
       const left = imgX + paddingX;
       const right = imgX + imgW - paddingX;
       const top = imgY + paddingY;
@@ -102,16 +104,16 @@ export default function WatermarkCanvas({
         baseline: CanvasTextBaseline,
         rotation = 0,
         scale = 1,
+        maxWidth = imgW - paddingX * 2,
+        maxHeight = imgH - paddingY * 2,
+        labelText = watermark.text,
       ) => {
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rotation);
-        ctx.scale(scale, scale);
         ctx.textAlign = align;
         ctx.textBaseline = baseline;
         ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
 
-        const metrics = ctx.measureText(watermark.text);
+        const metrics = ctx.measureText(labelText);
         const textHeight = fontSize * 1.25;
         const textWidth = metrics.width;
         const originX =
@@ -122,10 +124,27 @@ export default function WatermarkCanvas({
             : baseline === "bottom"
               ? -textHeight
               : 0;
+        const labelPaddingX = watermark.style === "badge" ? fontSize * 0.7 : 0;
+        const labelPaddingY = watermark.style === "badge" ? fontSize * 0.38 : 0;
+        const labelWidth = textWidth + labelPaddingX * 2;
+        const labelHeight = textHeight + labelPaddingY * 2;
+        const rotatedWidth =
+          Math.abs(labelWidth * Math.cos(rotation)) +
+          Math.abs(labelHeight * Math.sin(rotation));
+        const rotatedHeight =
+          Math.abs(labelWidth * Math.sin(rotation)) +
+          Math.abs(labelHeight * Math.cos(rotation));
+        const fittedScale = Math.min(
+          scale,
+          Math.max(0.01, maxWidth) / Math.max(1, rotatedWidth),
+          Math.max(0.01, maxHeight) / Math.max(1, rotatedHeight),
+        );
+
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+        ctx.scale(fittedScale, fittedScale);
 
         if (watermark.style === "badge") {
-          const padX = fontSize * 0.7;
-          const padY = fontSize * 0.38;
           const radius = Math.min(10, fontSize * 0.45);
           ctx.shadowColor = "rgba(0,0,0,0.25)";
           ctx.shadowBlur = 5;
@@ -133,44 +152,53 @@ export default function WatermarkCanvas({
           ctx.fillStyle = `rgba(15,23,42,${Math.min(0.85, watermark.opacity + 0.25)})`;
           drawRoundRect(
             ctx,
-            originX - padX,
-            originY - padY,
-            textWidth + padX * 2,
-            textHeight + padY * 2,
+            originX - labelPaddingX,
+            originY - labelPaddingY,
+            labelWidth,
+            labelHeight,
             radius,
           );
           ctx.fill();
           ctx.shadowColor = "transparent";
           ctx.fillStyle = `rgba(255,255,255,${Math.min(1, watermark.opacity + 0.35)})`;
-          ctx.fillText(watermark.text, 0, 0);
+          ctx.fillText(labelText, 0, 0);
         } else if (watermark.style === "dark") {
           ctx.shadowColor = `rgba(255,255,255,${Math.min(0.65, watermark.opacity + 0.15)})`;
           ctx.shadowBlur = 3;
           ctx.fillStyle = `rgba(0,0,0,${watermark.opacity})`;
-          ctx.fillText(watermark.text, 0, 0);
+          ctx.fillText(labelText, 0, 0);
         } else if (watermark.style === "outline") {
           ctx.lineWidth = Math.max(2, fontSize * 0.12);
           ctx.strokeStyle = `rgba(0,0,0,${Math.min(0.8, watermark.opacity + 0.25)})`;
           ctx.fillStyle = `rgba(255,255,255,${watermark.opacity})`;
-          ctx.strokeText(watermark.text, 0, 0);
-          ctx.fillText(watermark.text, 0, 0);
+          ctx.strokeText(labelText, 0, 0);
+          ctx.fillText(labelText, 0, 0);
         } else {
           ctx.shadowColor = "rgba(0,0,0,0.5)";
           ctx.shadowBlur = 3;
           ctx.shadowOffsetY = 1;
           ctx.fillStyle = `rgba(255,255,255,${watermark.opacity})`;
-          ctx.fillText(watermark.text, 0, 0);
+          ctx.fillText(labelText, 0, 0);
         }
 
         ctx.restore();
       };
 
+      // Không cho watermark tràn sang phần letterbox của ảnh khi dùng mode contain.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(imgX, imgY, imgW, imgH);
+      ctx.clip();
+
+      const cornerMaxWidth = Math.max(1, (imgW - paddingX * 3) / 2);
+      const cornerMaxHeight = Math.max(1, (imgH - paddingY * 3) / 2);
+
       if (watermark.position === "bottom-corners") {
-        drawLabel(left, bottom, "left", "bottom", customRotation);
-        drawLabel(right, bottom, "right", "bottom", customRotation);
+        drawLabel(left, bottom, "left", "bottom", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
+        drawLabel(right, bottom, "right", "bottom", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
       } else if (watermark.position === "top-corners") {
-        drawLabel(left, top, "left", "top", customRotation);
-        drawLabel(right, top, "right", "top", customRotation);
+        drawLabel(left, top, "left", "top", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
+        drawLabel(right, top, "right", "top", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
       } else if (watermark.position === "center") {
         drawRepeatedLabels(customRotation, 1.2);
       } else if (watermark.position === "diagonal") {
@@ -183,11 +211,29 @@ export default function WatermarkCanvas({
           imgY + imgH * watermark.customY,
         );
       } else {
-        drawLabel(left, top, "left", "top", customRotation);
-        drawLabel(right, top, "right", "top", customRotation);
-        drawLabel(left, bottom, "left", "bottom", customRotation);
-        drawLabel(right, bottom, "right", "bottom", customRotation);
+        drawLabel(left, top, "left", "top", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
+        drawLabel(right, top, "right", "top", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
+        drawLabel(left, bottom, "left", "bottom", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
+        drawLabel(right, bottom, "right", "bottom", customRotation, 1, cornerMaxWidth, cornerMaxHeight);
       }
+
+      for (const layer of watermark.textLayers) {
+        if (!layer.text.trim()) continue;
+
+        drawLabel(
+          imgX + imgW * layer.x,
+          imgY + imgH * layer.y,
+          "center",
+          "middle",
+          customRotation,
+          1.2 * layer.scale,
+          imgW * 0.86,
+          imgH * 0.86,
+          layer.text,
+        );
+      }
+
+      ctx.restore();
 
       function drawRepeatedLabels(
         rotation: number,
@@ -197,8 +243,12 @@ export default function WatermarkCanvas({
       ) {
         const columns = Math.max(1, Math.min(6, watermark.textsPerLine));
         const rows = Math.max(1, Math.min(5, watermark.lineCount));
-        const xSpan = Math.max(fontSize * 5, imgW - paddingX * 3);
-        const ySpan = Math.max(fontSize * 2.8, Math.min(imgH * 0.62, imgH - paddingY * 2));
+        const availableWidth = Math.max(1, imgW - paddingX * 2);
+        const availableHeight = Math.max(1, imgH - paddingY * 2);
+        const cellWidth = availableWidth / columns;
+        const cellHeight = availableHeight / rows;
+        const xSpan = availableWidth - cellWidth;
+        const ySpan = availableHeight - cellHeight;
 
         for (let row = 0; row < rows; row += 1) {
           const yOffset = rows === 1 ? 0 : (row / (rows - 1) - 0.5) * ySpan;
@@ -212,6 +262,8 @@ export default function WatermarkCanvas({
               "middle",
               rotation,
               scale,
+              cellWidth * 0.88,
+              cellHeight * 0.82,
             );
           }
         }

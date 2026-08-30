@@ -8,6 +8,14 @@ export type WatermarkPosition =
 
 export type WatermarkStyle = "light" | "dark" | "outline" | "badge";
 
+export type WatermarkTextLayer = {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  scale: number;
+};
+
 export type WatermarkSettings = {
   text: string;
   opacity: number;
@@ -19,7 +27,10 @@ export type WatermarkSettings = {
   customY: number;
   position: WatermarkPosition;
   style: WatermarkStyle;
+  textLayers: WatermarkTextLayer[];
 };
+
+export const MAX_WATERMARK_TEXT_LAYERS = 12;
 
 export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
   text: "kim cảnh · 0867177174",
@@ -32,6 +43,7 @@ export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
   customY: 0.5,
   position: "all-corners",
   style: "light",
+  textLayers: [],
 };
 
 export const WATERMARK_POSITION_OPTIONS: Array<{
@@ -127,6 +139,7 @@ export function normalizeWatermarkSettings(
     value?.customY,
     DEFAULT_WATERMARK_SETTINGS.customY,
   );
+  const textLayers = normalizeWatermarkTextLayers(value?.textLayers);
 
   return {
     text,
@@ -139,7 +152,39 @@ export function normalizeWatermarkSettings(
     customY,
     position,
     style,
+    textLayers,
   };
+}
+
+function normalizeWatermarkTextLayers(value: unknown): WatermarkTextLayer[] {
+  if (!Array.isArray(value)) return [];
+
+  const usedIds = new Set<string>();
+
+  return value.slice(0, MAX_WATERMARK_TEXT_LAYERS).flatMap((item, index) => {
+    if (!item || typeof item !== "object") return [];
+
+    const layer = item as Partial<WatermarkTextLayer>;
+    const baseId =
+      typeof layer.id === "string" && layer.id.trim()
+        ? layer.id.trim().slice(0, 80)
+        : `text-layer-${index + 1}`;
+    let id = baseId;
+    let duplicateIndex = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId.slice(0, 72)}-${duplicateIndex}`;
+      duplicateIndex += 1;
+    }
+    usedIds.add(id);
+
+    return [{
+      id,
+      text: typeof layer.text === "string" ? layer.text.slice(0, 80) : "",
+      x: normalizeWatermarkCoordinate(layer.x, 0.5),
+      y: normalizeWatermarkCoordinate(layer.y, 0.5),
+      scale: normalizeWatermarkNumber(layer.scale, 1, 0.5, 3),
+    }];
+  });
 }
 
 function normalizeWatermarkCount(
