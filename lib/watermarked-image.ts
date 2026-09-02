@@ -14,6 +14,15 @@ export async function copyPhotoWithWatermark(
   photo: Photo,
   settings?: Partial<WatermarkSettings> | null,
 ) {
+  await writePngToClipboard(createWatermarkedPng(photo, settings));
+}
+
+/** Copies the original image pixels without adding the project's watermark. */
+export async function copyPhotoHd(photo: Photo) {
+  await writePngToClipboard(createHdPng(photo));
+}
+
+async function writePngToClipboard(pngBlob: Promise<Blob>) {
   if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
     throw new Error(
       "Trình duyệt này chưa hỗ trợ copy ảnh. Vui lòng dùng Chrome hoặc Edge qua HTTPS.",
@@ -22,7 +31,6 @@ export async function copyPhotoWithWatermark(
 
   // Construct ClipboardItem and call write during the click's user activation.
   // The image can continue loading and rendering through the promised PNG blob.
-  const pngBlob = createWatermarkedPng(photo, settings);
   await navigator.clipboard.write([
     new ClipboardItem({
       "image/png": pngBlob,
@@ -30,11 +38,32 @@ export async function copyPhotoWithWatermark(
   ]);
 }
 
+async function createHdPng(photo: Photo) {
+  const sourceBlob = await fetchOriginalPhoto(photo);
+
+  // PNG is the clipboard's broadly supported lossless image format. Reuse an
+  // original PNG byte-for-byte; only decode other formats when conversion is
+  // required by the Clipboard API.
+  if (sourceBlob.type.split(";")[0]?.toLowerCase() === "image/png") {
+    return sourceBlob;
+  }
+
+  return renderPng(sourceBlob);
+}
+
 async function createWatermarkedPng(
   photo: Photo,
   settings?: Partial<WatermarkSettings> | null,
 ) {
   const sourceBlob = await fetchOriginalPhoto(photo);
+  return renderPng(sourceBlob, true, settings);
+}
+
+async function renderPng(
+  sourceBlob: Blob,
+  includeWatermark = false,
+  settings?: Partial<WatermarkSettings> | null,
+) {
   const source = await decodeImage(sourceBlob);
 
   try {
@@ -55,21 +84,23 @@ async function createWatermarkedPng(
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source.image, 0, 0, source.width, source.height);
 
-    const shortEdge = Math.min(source.width, source.height);
-    const renderScale = Math.max(1, shortEdge / WATERMARK_LOGICAL_SHORT_EDGE);
-    const logicalWidth = source.width / renderScale;
-    const logicalHeight = source.height / renderScale;
+    if (includeWatermark) {
+      const shortEdge = Math.min(source.width, source.height);
+      const renderScale = Math.max(1, shortEdge / WATERMARK_LOGICAL_SHORT_EDGE);
+      const logicalWidth = source.width / renderScale;
+      const logicalHeight = source.height / renderScale;
 
-    ctx.save();
-    ctx.scale(renderScale, renderScale);
-    drawWatermark(ctx, {
-      width: logicalWidth,
-      height: logicalHeight,
-      settings,
-      mode: "cover",
-      clear: false,
-    });
-    ctx.restore();
+      ctx.save();
+      ctx.scale(renderScale, renderScale);
+      drawWatermark(ctx, {
+        width: logicalWidth,
+        height: logicalHeight,
+        settings,
+        mode: "cover",
+        clear: false,
+      });
+      ctx.restore();
+    }
 
     return await canvasToPng(canvas);
   } finally {
@@ -120,7 +151,7 @@ function canvasToPng(canvas: HTMLCanvasElement) {
         return;
       }
 
-      reject(new Error("Không thể tạo ảnh watermark để copy."));
+      reject(new Error("Không thể tạo ảnh HD để copy."));
     }, "image/png");
   });
 }

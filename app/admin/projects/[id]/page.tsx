@@ -24,7 +24,11 @@ import {
   formatDate,
   maskPhone,
 } from "@/lib/utils";
-import { copyPhotoWithWatermark } from "@/lib/watermarked-image";
+import { downloadPhotos } from "@/lib/gallery-download";
+import {
+  copyPhotoHd,
+  copyPhotoWithWatermark,
+} from "@/lib/watermarked-image";
 import {
   addProjectPhoto,
   createProjectPhotoUploadUrl,
@@ -43,6 +47,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   ImageIcon,
   Loader2,
   ScrollText,
@@ -385,18 +390,28 @@ function PhotoLightbox({
   initialIndex,
   onClose,
   onCopy,
+  onCopyHd,
+  onDownload,
   onDelete,
   copyingId,
   copiedId,
+  copyingHdId,
+  copiedHdId,
+  downloadingId,
   deletingId,
 }: {
   photos: LightboxPhoto[];
   initialIndex: number;
   onClose: () => void;
   onCopy: (id: string) => Promise<void>;
+  onCopyHd: (id: string) => Promise<void>;
+  onDownload: (id: string) => Promise<void>;
   onDelete: (id: string) => void;
   copyingId: string | null;
   copiedId: string | null;
+  copyingHdId: string | null;
+  copiedHdId: string | null;
+  downloadingId: string | null;
   deletingId: string | null;
 }) {
   const [index, setIndex] = useState(initialIndex);
@@ -473,12 +488,54 @@ function PhotoLightbox({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Download original HD image */}
+          <button
+            type="button"
+            onClick={() => void onDownload(photo.id)}
+            disabled={downloadingId !== null}
+            className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-0 text-xs font-semibold text-white transition-all hover:bg-primary/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 md:w-auto md:px-3"
+            title="Tải ảnh HD nguyên bản"
+          >
+            {downloadingId === photo.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span className="hidden md:inline">
+              {downloadingId === photo.id ? "Đang tải" : "Tải HD"}
+            </span>
+          </button>
+
+          {/* Copy original HD image without project watermark */}
+          <button
+            type="button"
+            onClick={() => void onCopyHd(photo.id)}
+            disabled={copyingHdId !== null}
+            className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-0 text-xs font-semibold text-white transition-all hover:bg-emerald-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 md:w-auto md:px-3"
+            title="Copy ảnh HD không watermark"
+          >
+            {copyingHdId === photo.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : copiedHdId === photo.id ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            <span className="hidden md:inline">
+              {copyingHdId === photo.id
+                ? "Đang copy"
+                : copiedHdId === photo.id
+                  ? "Đã copy HD"
+                  : "Copy HD"}
+            </span>
+          </button>
+
           {/* Copy with watermark */}
           <button
             type="button"
             onClick={() => void onCopy(photo.id)}
             disabled={copyingId !== null}
-            className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-white transition-all hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-0 text-xs font-semibold text-white transition-all hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 md:w-auto md:px-3"
             title="Copy ảnh gốc kèm watermark"
           >
             {copyingId === photo.id ? (
@@ -488,11 +545,13 @@ function PhotoLightbox({
             ) : (
               <Copy className="h-4 w-4" />
             )}
-            {copyingId === photo.id
-              ? "Đang copy"
-              : copiedId === photo.id
-                ? "Đã copy"
-                : "Copy"}
+            <span className="hidden md:inline">
+              {copyingId === photo.id
+                ? "Đang copy"
+                : copiedId === photo.id
+                  ? "Đã copy WM"
+                  : "Copy WM"}
+            </span>
           </button>
 
           {/* Delete button */}
@@ -615,6 +674,11 @@ export default function ProjectDetailPage({
   const [removingPhotoId, setRemovingPhotoId] = useState<string | null>(null);
   const [copyingPhotoId, setCopyingPhotoId] = useState<string | null>(null);
   const [copiedPhotoId, setCopiedPhotoId] = useState<string | null>(null);
+  const [copyingHdPhotoId, setCopyingHdPhotoId] = useState<string | null>(null);
+  const [copiedHdPhotoId, setCopiedHdPhotoId] = useState<string | null>(null);
+  const [downloadingPhotoId, setDownloadingPhotoId] = useState<string | null>(
+    null,
+  );
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [deletePhotoTarget, setDeletePhotoTarget] = useState<{
     id: string;
@@ -815,6 +879,60 @@ export default function ProjectDetailPage({
       );
     } finally {
       setCopyingPhotoId(null);
+    }
+  }
+
+  async function handleDownloadPhoto(photoId: string) {
+    if (!project || downloadingPhotoId) {
+      return;
+    }
+
+    const photo = project.photos.find((item) => item.id === photoId);
+    if (!photo) {
+      return;
+    }
+
+    try {
+      setError(null);
+      setDownloadingPhotoId(photo.id);
+      await downloadPhotos([photo], { forceArchive: false });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không thể tải ảnh HD lúc này",
+      );
+    } finally {
+      setDownloadingPhotoId(null);
+    }
+  }
+
+  async function handleCopyHdPhoto(photoId: string) {
+    if (!project || copyingHdPhotoId) {
+      return;
+    }
+
+    const photo = project.photos.find((item) => item.id === photoId);
+    if (!photo) {
+      return;
+    }
+
+    setError(null);
+    setCopiedHdPhotoId(null);
+    setCopyingHdPhotoId(photo.id);
+
+    try {
+      await copyPhotoHd(photo);
+      setCopiedHdPhotoId(photo.id);
+      window.setTimeout(() => {
+        setCopiedHdPhotoId((currentId) =>
+          currentId === photo.id ? null : currentId,
+        );
+      }, 2000);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không thể copy ảnh HD lúc này",
+      );
+    } finally {
+      setCopyingHdPhotoId(null);
     }
   }
 
@@ -1631,31 +1749,79 @@ export default function ProjectDetailPage({
                         sizes={photoGridSizes}
                         unoptimized
                       />
-                      {/* Always-available copy action */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleCopyPhoto(photo.id);
-                        }}
-                        disabled={copyingPhotoId !== null}
-                        className="absolute right-2 top-2 z-20 flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black/60 px-2.5 text-xs font-semibold text-white shadow-sm backdrop-blur-sm transition-all hover:bg-black/75 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
-                        title="Copy ảnh gốc kèm watermark"
-                        aria-label={`Copy ${photo.filename} kèm watermark`}
+                      {/* Always-available HD download and copy actions */}
+                      <div
+                        className="absolute right-2 top-2 z-20 flex items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {copyingPhotoId === photo.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : copiedPhotoId === photo.id ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        {copyingPhotoId === photo.id
-                          ? "Đang copy"
-                          : copiedPhotoId === photo.id
-                            ? "Đã copy"
-                            : "Copy"}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadPhoto(photo.id)}
+                          disabled={downloadingPhotoId !== null}
+                          className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-0 text-xs font-semibold text-white shadow-sm transition-all hover:bg-primary/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-2.5"
+                          title="Tải ảnh HD nguyên bản"
+                          aria-label={`Tải ảnh HD ${photo.filename}`}
+                        >
+                          {downloadingPhotoId === photo.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {downloadingPhotoId === photo.id
+                              ? "Đang tải"
+                              : "Tải HD"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyHdPhoto(photo.id)}
+                          disabled={copyingHdPhotoId !== null}
+                          className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-0 text-xs font-semibold text-white shadow-sm transition-all hover:bg-emerald-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-2.5"
+                          title="Copy ảnh HD không watermark"
+                          aria-label={`Copy ảnh HD ${photo.filename} không watermark`}
+                        >
+                          {copyingHdPhotoId === photo.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : copiedHdPhotoId === photo.id ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {copyingHdPhotoId === photo.id
+                              ? "Đang copy"
+                              : copiedHdPhotoId === photo.id
+                                ? "Đã copy HD"
+                                : "Copy HD"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyPhoto(photo.id)}
+                          disabled={copyingPhotoId !== null}
+                          className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg bg-black/60 px-0 text-xs font-semibold text-white shadow-sm backdrop-blur-sm transition-all hover:bg-black/75 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:px-2.5"
+                          title="Copy ảnh gốc kèm watermark"
+                          aria-label={`Copy ${photo.filename} kèm watermark`}
+                        >
+                          {copyingPhotoId === photo.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : copiedPhotoId === photo.id ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {copyingPhotoId === photo.id
+                              ? "Đang copy"
+                              : copiedPhotoId === photo.id
+                                ? "Đã copy WM"
+                                : "Copy WM"}
+                          </span>
+                        </button>
+                      </div>
                       {/* Hover overlay */}
                       <div className="absolute inset-0 flex items-end justify-between bg-gradient-to-t from-black/70 via-black/20 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100">
                         {/* Filename */}
@@ -1801,9 +1967,14 @@ export default function ProjectDetailPage({
           initialIndex={lightboxIndex}
           onClose={() => setLightboxIndex(null)}
           onCopy={handleCopyPhoto}
+          onCopyHd={handleCopyHdPhoto}
+          onDownload={handleDownloadPhoto}
           onDelete={(photoId) => requestDeletePhoto(photoId)}
           copyingId={copyingPhotoId}
           copiedId={copiedPhotoId}
+          copyingHdId={copyingHdPhotoId}
+          copiedHdId={copiedHdPhotoId}
+          downloadingId={downloadingPhotoId}
           deletingId={removingPhotoId}
         />
       )}
