@@ -24,6 +24,7 @@ import {
   formatDate,
   maskPhone,
 } from "@/lib/utils";
+import { copyPhotoWithWatermark } from "@/lib/watermarked-image";
 import {
   addProjectPhoto,
   createProjectPhotoUploadUrl,
@@ -383,13 +384,19 @@ function PhotoLightbox({
   photos,
   initialIndex,
   onClose,
+  onCopy,
   onDelete,
+  copyingId,
+  copiedId,
   deletingId,
 }: {
   photos: LightboxPhoto[];
   initialIndex: number;
   onClose: () => void;
+  onCopy: (id: string) => Promise<void>;
   onDelete: (id: string) => void;
+  copyingId: string | null;
+  copiedId: string | null;
   deletingId: string | null;
 }) {
   const [index, setIndex] = useState(initialIndex);
@@ -466,6 +473,28 @@ function PhotoLightbox({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Copy with watermark */}
+          <button
+            type="button"
+            onClick={() => void onCopy(photo.id)}
+            disabled={copyingId !== null}
+            className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-white transition-all hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+            title="Copy ảnh gốc kèm watermark"
+          >
+            {copyingId === photo.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : copiedId === photo.id ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            {copyingId === photo.id
+              ? "Đang copy"
+              : copiedId === photo.id
+                ? "Đã copy"
+                : "Copy"}
+          </button>
+
           {/* Delete button */}
           <button
             onClick={() => onDelete(photo.id)}
@@ -584,6 +613,8 @@ export default function ProjectDetailPage({
   const [uploadProgressPercent, setUploadProgressPercent] = useState(0);
   const [uploadProgressLabel, setUploadProgressLabel] = useState("");
   const [removingPhotoId, setRemovingPhotoId] = useState<string | null>(null);
+  const [copyingPhotoId, setCopyingPhotoId] = useState<string | null>(null);
+  const [copiedPhotoId, setCopiedPhotoId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [deletePhotoTarget, setDeletePhotoTarget] = useState<{
     id: string;
@@ -749,6 +780,42 @@ export default function ProjectDetailPage({
     navigator.clipboard.writeText(url);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleCopyPhoto(photoId: string) {
+    if (!project || copyingPhotoId) {
+      return;
+    }
+
+    const photo = project.photos.find((item) => item.id === photoId);
+    if (!photo) {
+      return;
+    }
+
+    setError(null);
+    setCopiedPhotoId(null);
+    setCopyingPhotoId(photo.id);
+
+    try {
+      await copyPhotoWithWatermark(
+        photo,
+        project.effectiveWatermarkSettings,
+      );
+      setCopiedPhotoId(photo.id);
+      window.setTimeout(() => {
+        setCopiedPhotoId((currentId) =>
+          currentId === photo.id ? null : currentId,
+        );
+      }, 2000);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể copy ảnh kèm watermark lúc này",
+      );
+    } finally {
+      setCopyingPhotoId(null);
+    }
   }
 
   async function toggleStatus() {
@@ -1564,6 +1631,31 @@ export default function ProjectDetailPage({
                         sizes={photoGridSizes}
                         unoptimized
                       />
+                      {/* Always-available copy action */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleCopyPhoto(photo.id);
+                        }}
+                        disabled={copyingPhotoId !== null}
+                        className="absolute right-2 top-2 z-20 flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black/60 px-2.5 text-xs font-semibold text-white shadow-sm backdrop-blur-sm transition-all hover:bg-black/75 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                        title="Copy ảnh gốc kèm watermark"
+                        aria-label={`Copy ${photo.filename} kèm watermark`}
+                      >
+                        {copyingPhotoId === photo.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : copiedPhotoId === photo.id ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copyingPhotoId === photo.id
+                          ? "Đang copy"
+                          : copiedPhotoId === photo.id
+                            ? "Đã copy"
+                            : "Copy"}
+                      </button>
                       {/* Hover overlay */}
                       <div className="absolute inset-0 flex items-end justify-between bg-gradient-to-t from-black/70 via-black/20 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100">
                         {/* Filename */}
@@ -1708,7 +1800,10 @@ export default function ProjectDetailPage({
           photos={project.photos}
           initialIndex={lightboxIndex}
           onClose={() => setLightboxIndex(null)}
+          onCopy={handleCopyPhoto}
           onDelete={(photoId) => requestDeletePhoto(photoId)}
+          copyingId={copyingPhotoId}
+          copiedId={copiedPhotoId}
           deletingId={removingPhotoId}
         />
       )}

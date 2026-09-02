@@ -15,6 +15,30 @@ export async function downloadPhotos(
     throw new Error("Không có ảnh để tải");
   }
 
+  const response = await requestPhotos(photos, options);
+  const blob = await response.blob();
+  const fallbackName =
+    photos.length === 1 && !options.forceArchive
+      ? photos[0].filename
+      : `${options.archiveName || "photo-gallery"}.zip`;
+
+  triggerBrowserDownload(
+    blob,
+    getFileNameFromDisposition(response.headers.get("content-disposition")) ||
+      fallbackName,
+  );
+}
+
+/** Fetches one original image through the existing same-origin proxy. */
+export async function fetchOriginalPhoto(photo: Photo) {
+  const response = await requestPhotos([photo], { forceArchive: false });
+  return response.blob();
+}
+
+async function requestPhotos(
+  photos: Photo[],
+  options: DownloadPhotosOptions,
+) {
   const response = await fetch("/api/gallery/download", {
     method: "POST",
     headers: {
@@ -36,17 +60,7 @@ export async function downloadPhotos(
     throw new Error(message);
   }
 
-  const blob = await response.blob();
-  const fallbackName =
-    photos.length === 1 && !options.forceArchive
-      ? photos[0].filename
-      : `${options.archiveName || "photo-gallery"}.zip`;
-
-  triggerBrowserDownload(
-    blob,
-    getFileNameFromDisposition(response.headers.get("content-disposition")) ||
-      fallbackName,
-  );
+  return response;
 }
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
